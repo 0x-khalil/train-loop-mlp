@@ -3,6 +3,22 @@ from mnist_loader import MNISTLoader
 from model import MLP
 from optimizers import Adam, SGD
 import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+from sklearn.metrics import confusion_matrix
+
+def plot_confusion_matrix(model, x_test, y_test):
+
+    probs = model.forward(x_test)
+    y_pred = np.argmax(probs, axis=1)
+    y_true = np.argmax(y_test, axis=1)
+    cm = confusion_matrix(y_true, y_pred)
+    plt.figure(figsize=(10, 8))
+    sns.heatmap(cm, annot=True, fmt='d', cmap='Blues')
+    plt.xlabel('Predicted Label')
+    plt.ylabel('True Label')
+    plt.title('Confusion Matrix: MNIST Classifications')
+    plt.show()
 
 loader = MNISTLoader()
 (x_train, y_train), (x_test, y_test) = loader.load()
