@@ -20,6 +20,21 @@ def plot_confusion_matrix(model, x_test, y_test):
     plt.title('Confusion Matrix: MNIST Classifications')
     plt.show()
 
+def plot_misclassified(model, x_test, y_test, num_images=5):
+    probs = model.forward(x_test)
+    y_pred = np.argmax(probs, axis=1)
+    y_true = np.argmax(y_test, axis=1)
+
+
+    errors = np.where(y_pred != y_true)[0]
+
+    plt.figure(figsize=(15, 5))
+    for i, idx in enumerate(errors[:num_images]):
+        plt.subplot(1, num_images, i + 1)
+        plt.imshow(x_test[idx].reshape(28, 28), cmap='gray')
+        plt.title(f"True: {y_true[idx]}\nPred: {y_pred[idx]}")
+        plt.axis('off')
+    plt.show()
 loader = MNISTLoader()
 (x_train, y_train), (x_test, y_test) = loader.load()
 
