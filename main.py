@@ -65,3 +65,9 @@ for epoch in range(epochs):
     accuracy = np.mean(predictions == np.argmax(y_test, axis=1))
 
     print(f"Epoch {epoch+1}/{epochs} - Loss: {epoch_loss/len(x_train):.4f} - Test Acc: {accuracy:.4f}")
+    # ... training loop finishes ...
+
+    print("Generating Evaluation Plots...")
+    plot_confusion_matrix(model, x_test, y_test)
+    plot_misclassified(model, x_test, y_test)
+    visualize_weights(model, layer_idx=0)
