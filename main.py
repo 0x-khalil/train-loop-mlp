@@ -1,73 +1,79 @@
-# main.py
 from mnist_loader import MNISTLoader
 from model import MLP
-from optimizers import Adam, SGD
+from optimizers import Adam, SGD, RMSprop
 import numpy as np
 import matplotlib.pyplot as plt
 import seaborn as sns
 from sklearn.metrics import confusion_matrix
 
-def plot_confusion_matrix(model, x_test, y_test):
+def train_step(model, optimizer, x_batch, y_batch):
+    probs = model.forward(x_batch)
+    batch_size = x_batch.shape[0]
+    dz = (probs - y_batch) / batch_size
+    layer_grads = model.backward(dz)
 
-    probs = model.forward(x_test)
-    y_pred = np.argmax(probs, axis=1)
-    y_true = np.argmax(y_test, axis=1)
-    cm = confusion_matrix(y_true, y_pred)
-    plt.figure(figsize=(10, 8))
-    sns.heatmap(cm, annot=True, fmt='d', cmap='Blues')
-    plt.xlabel('Predicted Label')
-    plt.ylabel('True Label')
-    plt.title('Confusion Matrix: MNIST Classifications')
-    plt.show()
+    flat_grads = []
+    for dw, db in layer_grads:
+        flat_grads.extend([dw, db])
 
-def plot_misclassified(model, x_test, y_test, num_images=5):
-    probs = model.forward(x_test)
-    y_pred = np.argmax(probs, axis=1)
-    y_true = np.argmax(y_test, axis=1)
+    optimizer.step(flat_grads)
+    loss = -np.mean(np.sum(y_batch * np.log(probs + 1e-8), axis=1))
+    return loss
 
-
-    errors = np.where(y_pred != y_true)[0]
-
-    plt.figure(figsize=(15, 5))
-    for i, idx in enumerate(errors[:num_images]):
-        plt.subplot(1, num_images, i + 1)
-        plt.imshow(x_test[idx].reshape(28, 28), cmap='gray')
-        plt.title(f"True: {y_true[idx]}\nPred: {y_pred[idx]}")
-        plt.axis('off')
-    plt.show()
+# --- Main Execution ---
 loader = MNISTLoader()
 (x_train, y_train), (x_test, y_test) = loader.load()
 
-#init
-model = MLP(784, [256, 128, 64], 10)
-optimizer = Adam(model.get_params(), lr=0.001)
-
-# training loop
 batch_size = 64
 epochs = 5
+results = {}
 
-print("Starting Training...")
-for epoch in range(epochs):
-    indices = np.random.permutation(len(x_train))
-    x_train, y_train = x_train[indices], y_train[indices]
+configs = [
+    {"name": "SGD", "class": SGD, "lr": 0.01},
+    {"name": "RMSprop", "class": RMSprop, "lr": 0.001},
+    {"name": "Adam", "class": Adam, "lr": 0.001}
+]
 
-    epoch_loss = 0
-    for i in range(0, len(x_train), batch_size):
-        x_batch = x_train[i:i+batch_size]
-        y_batch = y_train[i:i+batch_size]
+for config in configs:
+    print(f"\n--- Testing Optimizer: {config['name']} ---")
 
-        loss = train_step(model, optimizer, x_batch, y_batch)
-        epoch_loss += loss
+    # Initialize a FRESH model for each optimizer
+    model = MLP(784, [256, 128, 64], 10)
+    optimizer = config['class'](model.get_params(), lr=config['lr'])
 
-    # 4. Evaluation
-    test_probs = model.forward(x_test)
-    predictions = np.argmax(test_probs, axis=1)
-    accuracy = np.mean(predictions == np.argmax(y_test, axis=1))
+    history = []
 
-    print(f"Epoch {epoch+1}/{epochs} - Loss: {epoch_loss/len(x_train):.4f} - Test Acc: {accuracy:.4f}")
-    # ... training loop finishes ...
+    for epoch in range(epochs):
+        indices = np.random.permutation(len(x_train))
+        x_train_shuffled = x_train[indices]
+        y_train_shuffled = y_train[indices]
 
-    print("Generating Evaluation Plots...")
-    plot_confusion_matrix(model, x_test, y_test)
-    plot_misclassified(model, x_test, y_test)
-    visualize_weights(model, layer_idx=0)
+        epoch_loss = 0
+        for i in range(0, len(x_train), batch_size):
+            x_batch = x_train_shuffled[i:i+batch_size]
+            y_batch = y_train_shuffled[i:i+batch_size]
+            loss = train_step(model, optimizer, x_batch, y_batch)
+            epoch_loss += loss
+
+        avg_loss = epoch_loss / (len(x_train) // batch_size)
+        history.append(avg_loss)
+        print(f"Epoch {epoch+1}/{epochs} - Loss: {avg_loss:.4f}")
+
+    results[config['name']] = {
+        "model": model,
+        "history": history
+    }
+
+plt.figure(figsize=(10, 6))
+for name, data in results.items():
+    plt.plot(range(1, epochs + 1), data["history"], label=name, marker='o')
+
+plt.title("Optimizer Comparison: Training Loss")
+plt.xlabel("Epochs")
+plt.ylabel("Loss")
+plt.legend()
+plt.grid(True)
+plt.show()
+
+
+best_model = results["Adam"]["model"]
